@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fresher Jobs</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: #f5f5f4; color: #1c1917; }
+  header { position: sticky; top: 0; background: #fff; padding: 12px 16px; border-bottom: 1px solid #e7e5e4; }
+  h1 { margin: 0 0 10px; font-size: 20px; }
+  .filters { display: flex; flex-direction: column; gap: 8px; }
+  input, select { width: 100%; padding: 10px 12px; font: inherit; border: 1px solid #d6d3d1; border-radius: 8px; background: #fff; }
+  main { padding: 12px 16px; max-width: 720px; margin: 0 auto; }
+  #count { margin: 0 0 10px; color: #57534e; font-size: 14px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  li a { display: block; padding: 12px 14px; background: #fff; border: 1px solid #e7e5e4; border-radius: 10px; color: inherit; text-decoration: none; }
+  li a:focus-visible, li a:hover { border-color: #0f766e; }
+  .title { font-weight: 600; }
+  .meta { color: #57534e; font-size: 14px; margin-top: 4px; }
+  .tag { display: inline-block; margin-top: 6px; padding: 2px 8px; font-size: 12px; border-radius: 99px; background: #ccfbf1; color: #115e59; }
+  @media (min-width: 640px) {
+    header { padding: 16px 24px; }
+    .filters { flex-direction: row; max-width: 720px; }
+    .filters input { flex: 2; }
+    .filters select { flex: 1; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fresher Jobs</h1>
+  <div class="filters">
+    <label hidden for="q">Search role</label>
+    <input id="q" type="search" placeholder="Search role, e.g. analyst" autocomplete="off">
+    <label hidden for="city">City</label>
+    <select id="city"><option value="">All cities</option></select>
+  </div>
+</header>
+<main>
+  <p id="count" aria-live="polite">Loading…</p>
+  <ul id="list"></ul>
+</main>
+
+<script>
+const searchInput = document.getElementById("q");
+const citySelect = document.getElementById("city");
+const countText = document.getElementById("count");
+const jobList = document.getElementById("list");
+const SEARCH_DELAY_MS = 200; // wait for typing to pause
+let latestRequestId = 0; // only the newest request may draw the list
+let debounceTimer;
+
+async function getJobs(city, role) {
+  const params = new URLSearchParams();
+  if (city) params.set("city", city);
+  if (role) params.set("q", role);
+  const response = await fetch("/jobs?" + params);
+  if (!response.ok) throw new Error(response.status);
+  return response.json();
+}
+
+function card(job) {
+  const item = document.createElement("li");
+  const link = document.createElement("a");
+  const safe = /^https?:\/\//i.test(job.url || ""); // never follow javascript: links
+  if (safe) { link.href = job.url; link.target = "_blank"; link.rel = "noopener"; }
+
+  const title = document.createElement("div");
+  title.className = "title";
+  title.textContent = job.title;
+
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  meta.textContent = `${job.company} · ${job.city} · ${job.posted_on}`;
+
+  const tag = document.createElement("span");
+  tag.className = "tag";
+  tag.textContent = job.experience;
+
+  link.append(title, meta, tag);
+  item.append(link);
+  return item;
+}
+
+async function show() {
+  const requestId = ++latestRequestId;
+  try {
+    const jobs = await getJobs(citySelect.value, searchInput.value.trim());
+    if (requestId !== latestRequestId) return;
+    jobList.replaceChildren(...jobs.map(card));
+    countText.textContent = jobs.length === 1 ? "1 job" : `${jobs.length} jobs`;
+  } catch (err) {
+    if (requestId !== latestRequestId) return;
+    jobList.replaceChildren();
+    countText.textContent = "Could not load jobs. Try again.";
+  }
+}
+
+async function start() {
+  try {
+    const allJobs = await getJobs();
+    const cities = [...new Set(allJobs.map(job => job.city))].sort();
+    for (const name of cities) citySelect.add(new Option(name, name));
+  } catch (err) { /* list below shows the error */ }
+  show();
+}
+
+searchInput.addEventListener("input", () => {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(show, SEARCH_DELAY_MS);
+});
+citySelect.addEventListener("change", show);
+start();
+</script>
+</body>
+</html>
